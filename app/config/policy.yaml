@@ -1,0 +1,36 @@
+policy_version: "v1.0"
+
+# XP earning configuration
+xp_per_rupee: 0.2
+max_xp_per_txn: 500
+
+# Persona multipliers applied to base XP
+persona_multipliers:
+  NEW: 1.5
+  RETURNING: 1.0
+  POWER: 2.0
+
+# Daily monetary reward cap per persona (in rupees)
+daily_cac_cap:
+  NEW: 200.0
+  RETURNING: 150.0
+  POWER: 300.0
+
+# Reward type configuration
+prefer_xp_mode: false
+
+# Weighted selection for reward type when prefer_xp_mode is false
+# Weights must sum to 1.0
+reward_type_weights:
+  XP: 0.6
+  CHECKOUT: 0.3
+  GOLD: 0.1
+
+# Cooldown between rewards for the same user (seconds)
+cooldown_seconds: 60
+
+# Idempotency TTL in seconds (default: 86400 = 24 hours)
+idempotency_ttl_seconds: 86400
+
+# CAC tracking TTL in seconds (default: 86400 = 24 hours)
+cac_ttl_seconds: 86400
