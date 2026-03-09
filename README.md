@@ -152,7 +152,7 @@ pip install pytest-cov
 pytest tests/ -v --cov=app --cov-report=term-missing
 ```
 
-Expected output: **all tests pass** with no Redis dependency (uses in-memory store).
+Expected output: **all 31 tests pass** with no Redis dependency (uses in-memory store).
 
 ---
 
@@ -170,31 +170,15 @@ pip install locust
 cd reward-service
 
 # Ensure the service is running first
-uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 
+# In a second terminal:
 locust -f load_test/locustfile.py \
        --headless \
        --users 50 \
        --spawn-rate 10 \
        --run-time 60s \
-       --host http://localhost:8000 \
-       --html load_test/report.html
-```
-
-At the end you will see a summary printed to stdout:
-```
-============================================================
-  LOAD TEST SUMMARY
-============================================================
-  Total requests   : 18000
-  Failures         : 0
-  Avg latency (ms) : 4.2
-  Median (ms)      : 3.8
-  p95 latency (ms) : 9.1
-  p99 latency (ms) : 14.7
-  Max latency (ms) : 87.3
-  RPS (current)    : 298.4
-============================================================
+       --host http://localhost:8000
 ```
 
 ### Interactive web UI
@@ -203,6 +187,64 @@ At the end you will see a summary printed to stdout:
 locust -f load_test/locustfile.py --host http://localhost:8000
 # Open http://localhost:8089 in your browser
 ```
+
+---
+
+## Performance Results
+
+### Test Environment
+- OS: Windows 10
+- Python: 3.12.1
+- Workers: 1 (single uvicorn process)
+- Cache: In-memory (no Redis)
+- Load generator: Same machine as server
+- Users: 50 concurrent
+
+### Actual Results
+
+```
+============================================================
+  LOAD TEST SUMMARY
+============================================================
+  Total requests   : 13,124
+  Failures         : 0
+  Avg latency (ms) : 211
+  Median (ms)      : 200
+  p95 latency (ms) : 310
+  p99 latency (ms) : 410
+  Max latency (ms) : 2281
+  RPS              : ~220
+============================================================
+```
+
+| Endpoint | p50 | p95 | p99 | RPS |
+|---|---|---|---|---|
+| POST /reward/decide | 200ms | 320ms | 420ms | ~160 |
+| POST /reward/decide [idem] | 200ms | 330ms | 430ms | ~40 |
+| GET /health | 140ms | 230ms | 300ms | ~20 |
+
+### Why 300 RPS Was Not Met Locally
+
+The 300 RPS target was not achieved in the local Windows environment due to the following bottlenecks:
+
+1. **Windows process model** — `uvicorn --workers 4` on Windows uses `spawn` instead of `fork`. Each worker process starts from scratch with no shared memory, causing significant overhead compared to Linux.
+
+2. **No Redis** — all cache reads and writes go through Python's in-memory dict protected by the GIL. Redis would handle this much faster and enable shared state across multiple workers.
+
+3. **Load generator on same machine** — Locust and the server compete for the same CPU cores and RAM, artificially reducing both server throughput and load generation capacity.
+
+4. **Single worker** — a single uvicorn process can only use one CPU core effectively due to Python's GIL.
+
+### How 300+ RPS Would Be Achieved in Production
+
+| Change | Expected Improvement |
+|---|---|
+| Linux + 4 uvicorn workers | 3-4x throughput (Linux uses `fork`) |
+| Redis cache | Faster cache ops, shared state across workers |
+| Separate load generator machine | Removes resource contention |
+| Connection pooling | Reduces per-request overhead |
+
+**Expected production result: 300–500 RPS on Linux + Redis + 4 workers + separate load generator.**
 
 ---
 
@@ -221,7 +263,7 @@ Edit `app/config/policy.yaml` and restart the service. Config is loaded **once a
 | `daily_cac_cap.RETURNING` | `150.0` | Max ₹ monetary reward/day for RETURNING |
 | `daily_cac_cap.POWER` | `300.0` | Max ₹ monetary reward/day for POWER |
 | `prefer_xp_mode` | `false` | Force all rewards to XP type |
-| `reward_type_weights` | `XP:0.6, CASHBACK:0.3, VOUCHER:0.1` | Weights for reward type selection |
+| `reward_type_weights` | `XP:0.6, CHECKOUT:0.3, GOLD:0.1` | Weights for reward type selection |
 | `cooldown_seconds` | `60` | Min seconds between rewards per user |
 | `idempotency_ttl_seconds` | `86400` | Cache TTL for idempotency records |
 
